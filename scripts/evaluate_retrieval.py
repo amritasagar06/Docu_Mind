@@ -7,6 +7,7 @@ used after retrieval to compute metrics, and reference answers are never read.
 from __future__ import annotations
 
 import argparse
+from dataclasses import asdict, is_dataclass
 import hashlib
 from importlib import metadata
 import json
@@ -26,6 +27,15 @@ from documind.embeddings.sentence_transformers import (  # noqa: E402
     SentenceTransformerEmbedder,
 )
 from documind.retrieval import LocalIndexManager  # noqa: E402
+from documind.retrieval.abstention import (  # noqa: E402
+    calibrate_abstention_config,
+    compute_abstention_metrics,
+    decide_abstention,
+)
+from documind.retrieval.stats import (  # noqa: E402
+    bootstrap_metric_ci,
+    paired_bootstrap_comparison,
+)
 
 
 BENCHMARK = ROOT / "data/processed/techqa_benchmark_cases.jsonl"
@@ -33,6 +43,7 @@ SOURCE_MANIFEST = ROOT / "data/manifests/techqa.json"
 INDEX_DIR = ROOT / "data/indexes/techqa"
 RESULTS_DIR = ROOT / "data/eval/results"
 MODES = ("dense", "sparse", "hybrid")
+METRICS = ("recall_at_5", "recall_at_10", "reciprocal_rank_at_10")
 
 
 def _sha256(path: Path) -> str:
@@ -51,12 +62,36 @@ def _percentile(values: list[float], percentile: float) -> float:
     return ordered[index]
 
 
+def _serialize_stat(obj: object) -> object:
+    if is_dataclass(obj) and not isinstance(obj, type):
+        return asdict(obj)
+    return obj
+
+
+def _extract_scores_and_texts(results: list[object]) -> tuple[list[float], list[str]]:
+    scores: list[float] = []
+    texts: list[str] = []
+    for item in results:
+        score = getattr(item, "score", None)
+        if score is not None:
+            scores.append(float(score))
+        chunk = getattr(item, "chunk", None)
+        chunk_text = getattr(chunk, "text", None) if chunk is not None else getattr(item, "text", None)
+        if isinstance(chunk_text, str):
+            texts.append(chunk_text)
+    return scores, texts
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--warmup", type=int, default=3, help="development questions per mode for warm-up")
+    parser.add_argument("--bootstrap-resamples", type=int, default=2000, help="paired bootstrap resamples")
+    parser.add_argument("--seed", type=int, default=42, help="random seed for bootstrap and calibration")
     args = parser.parse_args()
     if args.warmup < 0:
         raise SystemExit("--warmup cannot be negative")
+    if args.bootstrap_resamples < 100:
+        raise SystemExit("--bootstrap-resamples must be at least 100")
     for required in (BENCHMARK, SOURCE_MANIFEST, INDEX_DIR / "index_config.json"):
         if not required.is_file():
             raise SystemExit(f"Missing {required}; run the documented TechQA preparation first")
@@ -92,8 +127,33 @@ def main() -> int:
         for mode in MODES:
             manager.search(row["question"], mode=mode, top_k=10, dense_k=10, sparse_k=10)
 
+    # Calibrate abstention thresholds strictly on the development partition (never on evaluation).
+    dev_observations: list[tuple[bool, float, float]] = []
+    for row in development:
+        dev_results = manager.search(row["question"], mode="hybrid", top_k=10, dense_k=10, sparse_k=10)
+        dev_scores, dev_texts = _extract_scores_and_texts(dev_results)
+        top_score = max(dev_scores) if dev_scores else 0.0
+        # Compute term overlap using decide_abstention's overlap helper by checking against a 0.0 threshold
+        probe = decide_abstention(
+            question=row["question"],
+            top_scores=[float("inf")] if dev_scores else [],
+            top_passage_texts=dev_texts,
+            config=calibrate_abstention_config([(True, 1.0, 0.0)]),
+        )
+        dev_observations.append((bool(row["is_answerable"]), top_score, probe.support_overlap))
+
+    abstention_cfg = calibrate_abstention_config(
+        dev_observations,
+        max_false_abstention_rate=0.15,
+    )
+
     timings: dict[str, list[float]] = {mode: [] for mode in MODES}
     records: list[dict[str, object]] = []
+    per_mode_metric_vectors: dict[str, dict[str, list[float]]] = {
+        mode: {metric: [] for metric in METRICS} for mode in MODES
+    }
+    hybrid_results_by_qid: dict[str, list[object]] = {}
+
     for case_index, row in enumerate(eligible):
         expected = set(row["expected_document_ids"])
         # Rotate which algorithm runs first to reduce systematic order effects.
@@ -107,24 +167,105 @@ def main() -> int:
             elapsed_ms = (perf_counter() - started) * 1000
             timings[mode].append(elapsed_ms)
             results_by_mode[mode] = results
+        hybrid_results_by_qid[str(row["question_id"])] = results_by_mode["hybrid"]
         for mode in MODES:
             results = results_by_mode[mode]
             ranked_doc_ids = [result.chunk.document_id for result in results]
             relevant_ranks = [rank for rank, document_id in enumerate(ranked_doc_ids, start=1) if document_id in expected]
             hit_docs_5 = set(ranked_doc_ids[:5]) & expected
             hit_docs_10 = set(ranked_doc_ids[:10]) & expected
+            r5 = len(hit_docs_5) / len(expected)
+            r10 = len(hit_docs_10) / len(expected)
+            mrr10 = 1.0 / relevant_ranks[0] if relevant_ranks else 0.0
+            per_mode_metric_vectors[mode]["recall_at_5"].append(r5)
+            per_mode_metric_vectors[mode]["recall_at_10"].append(r10)
+            per_mode_metric_vectors[mode]["reciprocal_rank_at_10"].append(mrr10)
             records.append({
                 "question_id": row["question_id"],
                 "mode": mode,
                 "expected_document_count": len(expected),
                 "retrieved_document_ids_at_10": ranked_doc_ids,
-                "recall_at_5": len(set(ranked_doc_ids[:5]) & expected) / len(expected),
-                "recall_at_10": len(hit_docs_10) / len(expected),
-                "reciprocal_rank_at_10": 1.0 / relevant_ranks[0] if relevant_ranks else 0.0,
+                "recall_at_5": r5,
+                "recall_at_10": r10,
+                "reciprocal_rank_at_10": mrr10,
                 "latency_ms": timings[mode][-1],
             })
         if (case_index + 1) % 10 == 0 or case_index + 1 == len(eligible):
             print(f"Evaluated {case_index + 1}/{len(eligible)} eligible held-out questions", flush=True)
+
+    # Evaluate abstention across eligible answerable + unanswerable evaluation cases.
+    eval_abstention_rows = eligible + unanswerable
+    is_answerable_flags: list[bool] = []
+    predicted_abstained_flags: list[bool] = []
+    abstention_decisions: list[dict[str, object]] = []
+    for row in eval_abstention_rows:
+        qid = str(row["question_id"])
+        hybrid_res = hybrid_results_by_qid.get(qid)
+        if hybrid_res is None:
+            hybrid_res = manager.search(row["question"], mode="hybrid", top_k=10, dense_k=10, sparse_k=10)
+        scores, texts = _extract_scores_and_texts(hybrid_res)
+        decision = decide_abstention(
+            question=row["question"],
+            top_scores=scores,
+            top_passage_texts=texts,
+            config=abstention_cfg,
+        )
+        ans_flag = bool(row["is_answerable"])
+        is_answerable_flags.append(ans_flag)
+        predicted_abstained_flags.append(decision.abstained)
+        abstention_decisions.append({
+            "question_id": qid,
+            "is_answerable": ans_flag,
+            "abstained": decision.abstained,
+            "reason": decision.reason,
+            "top_score": decision.top_score,
+            "support_overlap": decision.support_overlap,
+        })
+
+    abstention_metrics = compute_abstention_metrics(
+        is_answerable=is_answerable_flags,
+        predicted_abstained=predicted_abstained_flags,
+        answered_correct=[None] * len(eval_abstention_rows),
+    )
+
+    # Paired bootstrap confidence intervals and comparisons.
+    bootstrap_cis: dict[str, dict[str, object]] = {}
+    paired_comparisons: dict[str, dict[str, object]] = {}
+    for metric in METRICS:
+        bootstrap_cis[metric] = {
+            mode: _serialize_stat(
+                bootstrap_metric_ci(
+                    per_mode_metric_vectors[mode][metric],
+                    n_resamples=args.bootstrap_resamples,
+                    seed=args.seed,
+                )
+            )
+            for mode in MODES
+        }
+        paired_comparisons[metric] = {
+            "hybrid_vs_dense": _serialize_stat(
+                paired_bootstrap_comparison(
+                    per_mode_metric_vectors["hybrid"][metric],
+                    per_mode_metric_vectors["dense"][metric],
+                    mode_a="hybrid",
+                    mode_b="dense",
+                    metric=metric,
+                    n_resamples=args.bootstrap_resamples,
+                    seed=args.seed,
+                )
+            ),
+            "hybrid_vs_sparse": _serialize_stat(
+                paired_bootstrap_comparison(
+                    per_mode_metric_vectors["hybrid"][metric],
+                    per_mode_metric_vectors["sparse"][metric],
+                    mode_a="hybrid",
+                    mode_b="sparse",
+                    metric=metric,
+                    n_resamples=args.bootstrap_resamples,
+                    seed=args.seed,
+                )
+            ),
+        }
 
     summary = {
         "dataset_id": source_manifest["dataset_id"],
@@ -163,6 +304,22 @@ def main() -> int:
             "latency": "Retrieval call wall time per question; excludes model loading via development warm-up, index build, and evaluation I/O.",
         },
         "results": {},
+        "statistical_comparison": {
+            "bootstrap_resamples": args.bootstrap_resamples,
+            "seed": args.seed,
+            "per_mode_bootstrap_ci": bootstrap_cis,
+            "paired_comparisons": paired_comparisons,
+        },
+        "abstention_evaluation": {
+            "calibration_split": "development",
+            "calibration_cases": len(dev_observations),
+            "calibrated_config": {
+                "min_top_score": abstention_cfg.min_top_score,
+                "min_support_overlap": abstention_cfg.min_support_overlap,
+            },
+            "evaluation_cases_evaluated": len(eval_abstention_rows),
+            "metrics": abstention_metrics,
+        },
         "limitations": [
             "TechQA evaluation questions and expected context documents originate from the same source corpus; this measures recovery of known evidence, not generalization to unseen organizations or documents.",
             "Unanswerable and answerable-without-target cases are excluded from recall and MRR because no expected document set exists; this report does not measure abstention quality.",
@@ -189,7 +346,13 @@ def main() -> int:
     with records_path.open("w", encoding="utf-8", newline="\n") as output:
         for record in sorted(records, key=lambda item: (str(item["question_id"]), str(item["mode"]))):
             output.write(json.dumps(record, sort_keys=True) + "\n")
+    abstention_path = RESULTS_DIR / "techqa_abstention_cases.jsonl"
+    with abstention_path.open("w", encoding="utf-8", newline="\n") as output:
+        for item in sorted(abstention_decisions, key=lambda row_item: str(row_item["question_id"])):
+            output.write(json.dumps(item, sort_keys=True) + "\n")
+
     summary["per_case_results"] = str(records_path.relative_to(ROOT)).replace("\\", "/")
+    summary["abstention_evaluation"]["per_case_results"] = str(abstention_path.relative_to(ROOT)).replace("\\", "/")
     (RESULTS_DIR / "techqa_retrieval_summary.json").write_text(
         json.dumps(summary, indent=2, sort_keys=True) + "\n", encoding="utf-8"
     )

@@ -6,7 +6,7 @@ from dataclasses import dataclass
 from time import perf_counter
 from typing import Any, Protocol, Sequence
 
-from documind.retrieval.hybrid import RetrievalResult
+from documind.retrieval.hybrid import RetrievalMode, RetrievalResult
 from documind.retrieval.index import LocalIndexManager
 
 
@@ -59,7 +59,7 @@ class CrossEncoderReranker:
     downloaded by importing this module or constructing the reranker.
     """
 
-    DEFAULT_MODEL = "cross-encoder/ms-marco-MiniLM-L6-v2"
+    DEFAULT_MODEL = "cross-encoder/ms-marco-MiniLM-L-6-v2"
 
     def __init__(
         self,
@@ -126,7 +126,7 @@ class RerankRun:
 
 
 class RerankingPipeline:
-    """Retrieve 10 dense + 10 sparse candidates, fuse, and rerank up to 20."""
+    """Retrieve candidates (up to 20), fuse when hybrid, and rerank top results."""
 
     def __init__(self, index: LocalIndexManager, reranker: Reranker) -> None:
         self.index = index
@@ -136,8 +136,11 @@ class RerankingPipeline:
         self,
         question: str,
         *,
+        mode: RetrievalMode = "hybrid",
         candidate_k: int = 20,
         top_k: int = 5,
+        dense_k: int = 10,
+        sparse_k: int = 10,
     ) -> RerankRun:
         if not question.strip():
             raise ValueError("question cannot be empty")
@@ -148,10 +151,10 @@ class RerankingPipeline:
         started = perf_counter()
         candidates = self.index.search(
             question,
-            mode="hybrid",
+            mode=mode,
             top_k=candidate_k,
-            dense_k=10,
-            sparse_k=10,
+            dense_k=dense_k,
+            sparse_k=sparse_k,
         )
         retrieved_at = perf_counter()
         results = self.reranker.rerank(question, candidates, top_k)

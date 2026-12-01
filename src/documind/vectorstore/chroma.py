@@ -145,6 +145,45 @@ class ChromaVectorStore:
         )
         return len(chunks)
 
+    def adopt_collection(self, source_collection_name: str) -> int:
+        """Replace the active collection with an existing local collection.
+
+        This supports resuming a large staged build after interruption: the
+        caller validates staged IDs, then adopts it without recomputing vectors.
+        The active collection is preserved until the rename succeeds.
+        """
+        if source_collection_name == self.collection_name:
+            raise ValueError("source_collection_name must differ from the active collection")
+        if source_collection_name not in self._collection_names():
+            raise ValueError(f"Collection {source_collection_name!r} does not exist")
+        source = self._client.get_collection(
+            name=source_collection_name,
+            embedding_function=None,
+        )
+        self._check_model_compatibility(source)
+        source_count = source.count()
+
+        old_name = f"dm_old_{uuid4().hex}"
+        had_active = self.collection_name in self._collection_names()
+        try:
+            if had_active:
+                self._collection.modify(name=old_name)
+            source.modify(name=self.collection_name)
+        except Exception:
+            if had_active and old_name in self._collection_names():
+                self._client.get_collection(name=old_name, embedding_function=None).modify(
+                    name=self.collection_name
+                )
+            raise
+
+        if had_active:
+            self._client.delete_collection(name=old_name)
+        self._collection = self._client.get_collection(
+            name=self.collection_name,
+            embedding_function=None,
+        )
+        return source_count
+
     @property
     def count(self) -> int:
         """Return the number of indexed chunks."""

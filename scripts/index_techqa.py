@@ -7,6 +7,7 @@ import hashlib
 import json
 from pathlib import Path
 import sys
+from uuid import uuid4
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
@@ -18,7 +19,8 @@ from documind.embeddings.sentence_transformers import (  # noqa: E402
     SentenceTransformerEmbedder,
 )
 from documind.ingestion.models import Document  # noqa: E402
-from documind.retrieval import LocalIndexManager  # noqa: E402
+from documind.retrieval import ChunkManifestStore, LocalIndexManager  # noqa: E402
+from documind.vectorstore import ChromaVectorStore  # noqa: E402
 
 
 DOCS_PATH = ROOT / "data/processed/techqa_documents.jsonl"
@@ -114,14 +116,78 @@ def main() -> int:
     chunks = _load_chunks()
     if not chunks:
         raise SystemExit("No chunks were generated from TechQA documents")
-    print(f"Building dense and sparse indexes for {len(chunks):,} chunks", flush=True)
+    print(f"Preparing dense and sparse indexes for {len(chunks):,} chunks", flush=True)
+    embedder = SentenceTransformerEmbedder(device="cpu", batch_size=EMBED_BATCH_SIZE)
+    active_store = ChromaVectorStore(
+        INDEX_DIR / "chroma", embedder, collection_name="techqa_chunks"
+    )
+    expected_ids = {chunk.chunk_id for chunk in chunks}
+
+    # Recover the largest compatible stage left by an interrupted local build.
+    # Stable chunk IDs verify its corpus/chunking provenance before reuse.
+    candidates: list[tuple[int, str, set[str]]] = []
+    collection_names = active_store._collection_names()
+    if not args.force:
+        resumable_names = sorted(
+            name
+            for name in collection_names
+            if name == "techqa_chunks" or name.startswith("dm_stage_")
+        )
+        for name in resumable_names:
+            collection = active_store._client.get_collection(
+                name=name, embedding_function=None
+            )
+            metadata = collection.metadata or {}
+            if (
+                metadata.get("embedding_model") != DEFAULT_MODEL_NAME
+                or metadata.get("embedding_revision") != DEFAULT_MODEL_REVISION
+            ):
+                continue
+            ids = set(collection.get(include=[]).get("ids", []))
+            if len(ids) == collection.count() and ids.issubset(expected_ids):
+                candidates.append((len(ids), name, ids))
+
+    if candidates:
+        _, stage_name, existing_ids = max(
+            candidates,
+            key=lambda item: (item[0], item[1] == "techqa_chunks", item[1]),
+        )
+        print(
+            f"Resuming verified collection {stage_name!r} "
+            f"({len(existing_ids):,}/{len(chunks):,} chunks present)",
+            flush=True,
+        )
+    else:
+        stage_name = f"dm_stage_{uuid4().hex}"
+        existing_ids = set()
+        print("No compatible staging collection found; starting a new one", flush=True)
+
+    stage_store = ChromaVectorStore(
+        INDEX_DIR / "chroma", embedder, collection_name=stage_name
+    )
+    if stage_store.count != len(existing_ids):
+        raise RuntimeError("Staging collection count changed during resume validation")
+    missing_chunks = [chunk for chunk in chunks if chunk.chunk_id not in existing_ids]
+    for start in range(0, len(missing_chunks), UPSERT_BATCH_SIZE):
+        stage_store.add(missing_chunks[start : start + UPSERT_BATCH_SIZE])
+        print(f"Indexed {stage_store.count:,}/{len(chunks):,} chunks", flush=True)
+
+    if stage_store.count != len(chunks) or set(stage_store.list_chunk_ids()) != expected_ids:
+        raise RuntimeError("Completed staging index does not match the expected chunk IDs")
+
+    # Persist the source of truth before promoting vectors; a later rerun can
+    # resume this complete collection if interrupted between these operations.
+    manifest = ChunkManifestStore(INDEX_DIR / "chunk_manifest.jsonl")
+    manifest.replace(chunks)
+    if stage_name != "techqa_chunks":
+        active_store.adopt_collection(stage_name)
+
     manager = LocalIndexManager(
         INDEX_DIR,
-        SentenceTransformerEmbedder(device="cpu", batch_size=EMBED_BATCH_SIZE),
+        embedder,
         collection_name="techqa_chunks",
         rrf_constant=60,
     )
-    manager.rebuild(chunks)
     INDEX_DIR.mkdir(parents=True, exist_ok=True)
     CONFIG_PATH.write_text(json.dumps(config, indent=2, sort_keys=True) + "\n", encoding="utf-8")
     print(f"Indexed {manager.vector_store.count:,} chunks at {INDEX_DIR}")

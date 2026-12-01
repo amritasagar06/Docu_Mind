@@ -89,6 +89,32 @@ def test_rebuild_swaps_contents_and_empty_rebuild_clears_index(tmp_path: Path) -
     assert store.query("database") == []
 
 
+def test_adopt_collection_replaces_active_index_without_reembedding(tmp_path: Path) -> None:
+    from documind.vectorstore import ChromaVectorStore
+
+    active = ChromaVectorStore(tmp_path / "index", TinyEmbedder(), "techqa_chunks")
+    active_chunks = make_chunks()
+    assert active.add(active_chunks) == len(active_chunks)
+
+    staged = ChromaVectorStore(tmp_path / "index", TinyEmbedder(), "dm_stage_resume")
+    replacement = FixedSizeChunker().chunk(
+        Document(
+            text="A replacement guide for database operations.",
+            source_name="replacement.md",
+            source_uri="file:///docs/replacement.md",
+        )
+    )
+    assert staged.add(replacement) == len(replacement)
+
+    assert active.adopt_collection("dm_stage_resume") == len(replacement)
+    assert active.count == len(replacement)
+    assert active.list_chunk_ids() == sorted(chunk.chunk_id for chunk in replacement)
+    assert {item.chunk.chunk_id for item in active.query("database", 5)} == {
+        chunk.chunk_id for chunk in replacement
+    }
+    assert "dm_stage_resume" not in active._collection_names()
+
+
 def test_query_and_duplicate_ids_are_validated(tmp_path: Path) -> None:
     from documind.vectorstore import ChromaVectorStore
 

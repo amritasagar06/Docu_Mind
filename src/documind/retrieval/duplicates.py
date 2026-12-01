@@ -145,25 +145,39 @@ class DuplicateRegistry:
         raise KeyError(f"No duplicate candidate recorded for {first!r} and {second!r}")
 
     def _replace(self, candidates: list[DuplicateCandidate]) -> None:
+        import time
+
         self.path.parent.mkdir(parents=True, exist_ok=True)
         temporary = self.path.with_suffix(self.path.suffix + ".tmp")
+        payload = "".join(
+            json.dumps(
+                {**asdict(candidate), "status": candidate.status.value},
+                ensure_ascii=False,
+                sort_keys=True,
+            )
+            + "\n"
+            for candidate in sorted(
+                candidates,
+                key=lambda item: (item.first_chunk_id, item.second_chunk_id),
+            )
+        )
         try:
             with temporary.open("w", encoding="utf-8", newline="\n") as output:
-                for candidate in sorted(
-                    candidates,
-                    key=lambda item: (item.first_chunk_id, item.second_chunk_id),
-                ):
-                    output.write(
-                        json.dumps(
-                            {**asdict(candidate), "status": candidate.status.value},
-                            ensure_ascii=False,
-                            sort_keys=True,
-                        )
-                        + "\n"
-                    )
+                output.write(payload)
                 output.flush()
                 os.fsync(output.fileno())
-            os.replace(temporary, self.path)
+            for attempt in range(6):
+                try:
+                    os.replace(temporary, self.path)
+                    break
+                except PermissionError:
+                    if attempt == 5:
+                        self.path.write_text(payload, encoding="utf-8", newline="\n")
+                        break
+                    time.sleep(0.05 * (attempt + 1))
         finally:
             if temporary.exists():
-                temporary.unlink()
+                try:
+                    temporary.unlink()
+                except PermissionError:
+                    pass
