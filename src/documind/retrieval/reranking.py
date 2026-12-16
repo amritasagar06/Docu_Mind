@@ -23,6 +23,12 @@ class RerankedResult:
     def chunk(self):
         """Expose the source-linked chunk without discarding retrieval provenance."""
         return self.retrieval_result.chunk
+    @property
+    def score(self) -> float:
+        """Expose the post-rerank score for uniform result handling."""
+        return float(self.rerank_score)
+
+    
 
 
 class Reranker(Protocol):
@@ -172,3 +178,25 @@ def _validate(question: str, candidates: Sequence[RetrievalResult], top_k: int) 
         raise ValueError("question cannot be empty")
     if top_k < 1:
         raise ValueError("top_k must be at least 1")
+
+
+def build_reranker(
+    kind: str = "identity",
+    *,
+    revision: str | None = None,
+    model_name: str = CrossEncoderReranker.DEFAULT_MODEL,
+    device: str = "cpu",
+    model: Any | None = None,
+) -> Reranker:
+    """Construct a configured reranker without triggering unrequested downloads."""
+    normalized = kind.strip().lower()
+    if normalized == "identity":
+        return IdentityReranker()
+    if normalized == "cross-encoder":
+        return CrossEncoderReranker(
+            revision=revision,
+            model_name=model_name,
+            device=device,
+            model=model,
+        )
+    raise ValueError(f"Unsupported reranker kind: {kind!r}")    

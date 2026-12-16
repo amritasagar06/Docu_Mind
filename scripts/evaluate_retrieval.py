@@ -85,13 +85,30 @@ def _extract_scores_and_texts(results: list[object]) -> tuple[list[float], list[
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--warmup", type=int, default=3, help="development questions per mode for warm-up")
+    parser.add_argument("--dense-k", type=int, default=10, help="dense candidates retrieved before fusion")
+    parser.add_argument("--sparse-k", type=int, default=10, help="sparse candidates retrieved before fusion")
+    parser.add_argument("--rrf-constant", type=int, default=60, help="reciprocal rank fusion k constant")
     parser.add_argument("--bootstrap-resamples", type=int, default=2000, help="paired bootstrap resamples")
     parser.add_argument("--seed", type=int, default=42, help="random seed for bootstrap and calibration")
+    parser.add_argument(
+        "--calibration-limit",
+        type=int,
+        default=100,
+        help="max development cases for abstention calibration (0 skips calibration)",
+    )
+    parser.add_argument("--skip-abstention", action="store_true", help="skip abstention calibration and evaluation")
+
     args = parser.parse_args()
     if args.warmup < 0:
         raise SystemExit("--warmup cannot be negative")
+    if args.dense_k < 1 or args.sparse_k < 1:
+        raise SystemExit("--dense-k and --sparse-k must be at least 1")
+    if args.rrf_constant < 1:
+        raise SystemExit("--rrf-constant must be at least 1")
     if args.bootstrap_resamples < 100:
         raise SystemExit("--bootstrap-resamples must be at least 100")
+    if args.calibration_limit < 0:
+        raise SystemExit("--calibration-limit cannot be negative")
     for required in (BENCHMARK, SOURCE_MANIFEST, INDEX_DIR / "index_config.json"):
         if not required.is_file():
             raise SystemExit(f"Missing {required}; run the documented TechQA preparation first")
@@ -116,7 +133,7 @@ def main() -> int:
         INDEX_DIR,
         SentenceTransformerEmbedder(device="cpu"),
         collection_name="techqa_chunks",
-        rrf_constant=60,
+        rrf_constant=args.rrf_constant,
     )
     if manager.vector_store.count != manager.keyword_index.count or not manager.vector_store.count:
         raise SystemExit("Dense and sparse indexes are missing or inconsistent; run scripts/index_techqa.py")
@@ -125,27 +142,43 @@ def main() -> int:
     warmups = development[: args.warmup]
     for row in warmups:
         for mode in MODES:
-            manager.search(row["question"], mode=mode, top_k=10, dense_k=10, sparse_k=10)
+            manager.search(
+                row["question"],
+                mode=mode,
+                top_k=10,
+                dense_k=args.dense_k,
+                sparse_k=args.sparse_k,
+            )
 
-    # Calibrate abstention thresholds strictly on the development partition (never on evaluation).
+    # Calibrate abstention thresholds strictly on a bounded slice of the development partition.
     dev_observations: list[tuple[bool, float, float]] = []
-    for row in development:
-        dev_results = manager.search(row["question"], mode="hybrid", top_k=10, dense_k=10, sparse_k=10)
-        dev_scores, dev_texts = _extract_scores_and_texts(dev_results)
-        top_score = max(dev_scores) if dev_scores else 0.0
-        # Compute term overlap using decide_abstention's overlap helper by checking against a 0.0 threshold
-        probe = decide_abstention(
-            question=row["question"],
-            top_scores=[float("inf")] if dev_scores else [],
-            top_passage_texts=dev_texts,
-            config=calibrate_abstention_config([(True, 1.0, 0.0)]),
-        )
-        dev_observations.append((bool(row["is_answerable"]), top_score, probe.support_overlap))
+    abstention_cfg = None
+    if not args.skip_abstention and args.calibration_limit > 0:
+        calibration_rows = development[: args.calibration_limit]
+        for idx, row in enumerate(calibration_rows, start=1):
+            dev_results = manager.search(
+                row["question"],
+                mode="hybrid",
+                top_k=10,
+                dense_k=args.dense_k,
+                sparse_k=args.sparse_k,
+            )
+            dev_scores, dev_texts = _extract_scores_and_texts(dev_results)
+            top_score = max(dev_scores) if dev_scores else 0.0
+            probe = decide_abstention(
+                question=row["question"],
+                top_scores=[float("inf")] if dev_scores else [],
+                top_passage_texts=dev_texts,
+                config=calibrate_abstention_config([(True, 1.0, 0.0)]),
+            )
+            dev_observations.append((bool(row["is_answerable"]), top_score, probe.support_overlap))
+            if idx % 25 == 0 or idx == len(calibration_rows):
+                print(f"Calibrated abstention on {idx}/{len(calibration_rows)} dev cases", flush=True)
 
-    abstention_cfg = calibrate_abstention_config(
-        dev_observations,
-        max_false_abstention_rate=0.15,
-    )
+        abstention_cfg = calibrate_abstention_config(
+            dev_observations,
+            max_false_abstention_rate=0.15,
+        )
 
     timings: dict[str, list[float]] = {mode: [] for mode in MODES}
     records: list[dict[str, object]] = []
@@ -162,7 +195,11 @@ def main() -> int:
         for mode in order:
             started = perf_counter()
             results = manager.search(
-                row["question"], mode=mode, top_k=10, dense_k=10, sparse_k=10
+                row["question"],
+                mode=mode,
+                top_k=10,
+                dense_k=args.dense_k,
+                sparse_k=args.sparse_k,
             )
             elapsed_ms = (perf_counter() - started) * 1000
             timings[mode].append(elapsed_ms)
@@ -193,40 +230,62 @@ def main() -> int:
         if (case_index + 1) % 10 == 0 or case_index + 1 == len(eligible):
             print(f"Evaluated {case_index + 1}/{len(eligible)} eligible held-out questions", flush=True)
 
-    # Evaluate abstention across eligible answerable + unanswerable evaluation cases.
-    eval_abstention_rows = eligible + unanswerable
-    is_answerable_flags: list[bool] = []
-    predicted_abstained_flags: list[bool] = []
+    abstention_section: dict[str, object]
     abstention_decisions: list[dict[str, object]] = []
-    for row in eval_abstention_rows:
-        qid = str(row["question_id"])
-        hybrid_res = hybrid_results_by_qid.get(qid)
-        if hybrid_res is None:
-            hybrid_res = manager.search(row["question"], mode="hybrid", top_k=10, dense_k=10, sparse_k=10)
-        scores, texts = _extract_scores_and_texts(hybrid_res)
-        decision = decide_abstention(
-            question=row["question"],
-            top_scores=scores,
-            top_passage_texts=texts,
-            config=abstention_cfg,
-        )
-        ans_flag = bool(row["is_answerable"])
-        is_answerable_flags.append(ans_flag)
-        predicted_abstained_flags.append(decision.abstained)
-        abstention_decisions.append({
-            "question_id": qid,
-            "is_answerable": ans_flag,
-            "abstained": decision.abstained,
-            "reason": decision.reason,
-            "top_score": decision.top_score,
-            "support_overlap": decision.support_overlap,
-        })
+    if abstention_cfg is not None:
+        eval_abstention_rows = eligible + unanswerable
+        is_answerable_flags: list[bool] = []
+        predicted_abstained_flags: list[bool] = []
+        for row in eval_abstention_rows:
+            qid = str(row["question_id"])
+            hybrid_res = hybrid_results_by_qid.get(qid)
+            if hybrid_res is None:
+                hybrid_res = manager.search(
+                    row["question"],
+                    mode="hybrid",
+                    top_k=10,
+                    dense_k=args.dense_k,
+                    sparse_k=args.sparse_k,
+                )
+            scores, texts = _extract_scores_and_texts(hybrid_res)
+            decision = decide_abstention(
+                question=row["question"],
+                top_scores=scores,
+                top_passage_texts=texts,
+                config=abstention_cfg,
+            )
+            ans_flag = bool(row["is_answerable"])
+            is_answerable_flags.append(ans_flag)
+            predicted_abstained_flags.append(decision.abstained)
+            abstention_decisions.append({
+                "question_id": qid,
+                "is_answerable": ans_flag,
+                "abstained": decision.abstained,
+                "reason": decision.reason,
+                "top_score": decision.top_score,
+                "support_overlap": decision.support_overlap,
+            })
 
-    abstention_metrics = compute_abstention_metrics(
-        is_answerable=is_answerable_flags,
-        predicted_abstained=predicted_abstained_flags,
-        answered_correct=[None] * len(eval_abstention_rows),
-    )
+        abstention_metrics = compute_abstention_metrics(
+            is_answerable=is_answerable_flags,
+            predicted_abstained=predicted_abstained_flags,
+            answered_correct=[None] * len(eval_abstention_rows),
+        )
+        abstention_section = {
+            "calibration_split": "development",
+            "calibration_cases": len(dev_observations),
+            "calibrated_config": {
+                "min_top_score": abstention_cfg.min_top_score,
+                "min_support_overlap": abstention_cfg.min_support_overlap,
+            },
+            "evaluation_cases_evaluated": len(eval_abstention_rows),
+            "metrics": abstention_metrics,
+        }
+    else:
+        abstention_section = {
+            "skipped": True,
+            "calibration_cases": 0,
+        }
 
     # Paired bootstrap confidence intervals and comparisons.
     bootstrap_cis: dict[str, dict[str, object]] = {}
@@ -293,10 +352,10 @@ def main() -> int:
             "embedding_model": index_config["embedding_model"],
             "embedding_revision": index_config["embedding_revision"],
             "device": "cpu",
-            "dense_k": 10,
-            "sparse_k": 10,
+            "dense_k": args.dense_k,
+            "sparse_k": args.sparse_k,
             "returned_top_k": 10,
-            "rrf_constant": 60,
+            "rrf_constant": args.rrf_constant,
         },
         "metrics_definition": {
             "recall_at_k": "Macro mean across eligible questions of distinct expected documents found among the top k returned chunks divided by expected document count.",
@@ -310,16 +369,7 @@ def main() -> int:
             "per_mode_bootstrap_ci": bootstrap_cis,
             "paired_comparisons": paired_comparisons,
         },
-        "abstention_evaluation": {
-            "calibration_split": "development",
-            "calibration_cases": len(dev_observations),
-            "calibrated_config": {
-                "min_top_score": abstention_cfg.min_top_score,
-                "min_support_overlap": abstention_cfg.min_support_overlap,
-            },
-            "evaluation_cases_evaluated": len(eval_abstention_rows),
-            "metrics": abstention_metrics,
-        },
+        "abstention_evaluation": abstention_section,
         "limitations": [
             "TechQA evaluation questions and expected context documents originate from the same source corpus; this measures recovery of known evidence, not generalization to unseen organizations or documents.",
             "Unanswerable and answerable-without-target cases are excluded from recall and MRR because no expected document set exists; this report does not measure abstention quality.",
@@ -346,13 +396,14 @@ def main() -> int:
     with records_path.open("w", encoding="utf-8", newline="\n") as output:
         for record in sorted(records, key=lambda item: (str(item["question_id"]), str(item["mode"]))):
             output.write(json.dumps(record, sort_keys=True) + "\n")
-    abstention_path = RESULTS_DIR / "techqa_abstention_cases.jsonl"
-    with abstention_path.open("w", encoding="utf-8", newline="\n") as output:
-        for item in sorted(abstention_decisions, key=lambda row_item: str(row_item["question_id"])):
-            output.write(json.dumps(item, sort_keys=True) + "\n")
+    if abstention_decisions:
+        abstention_path = RESULTS_DIR / "techqa_abstention_cases.jsonl"
+        with abstention_path.open("w", encoding="utf-8", newline="\n") as output:
+            for item in sorted(abstention_decisions, key=lambda row_item: str(row_item["question_id"])):
+                output.write(json.dumps(item, sort_keys=True) + "\n")
+        summary["abstention_evaluation"]["per_case_results"] = str(abstention_path.relative_to(ROOT)).replace("\\", "/")
 
     summary["per_case_results"] = str(records_path.relative_to(ROOT)).replace("\\", "/")
-    summary["abstention_evaluation"]["per_case_results"] = str(abstention_path.relative_to(ROOT)).replace("\\", "/")
     (RESULTS_DIR / "techqa_retrieval_summary.json").write_text(
         json.dumps(summary, indent=2, sort_keys=True) + "\n", encoding="utf-8"
     )

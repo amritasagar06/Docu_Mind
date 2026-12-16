@@ -244,14 +244,14 @@ class ChromaVectorStore:
                 "hnsw:space": "cosine",
                 "documind_schema_version": _SCHEMA_VERSION,
                 "embedding_model": self.embedder.model_name,
-                "embedding_revision": getattr(self.embedder, "revision", "unspecified"),
+                "embedding_revision": getattr(self.embedder, "revision", None) or "unspecified",
             },
         )
 
     def _check_model_compatibility(self, collection: Any) -> None:
         metadata = collection.metadata or {}
         stored_model = metadata.get("embedding_model")
-        configured_revision = getattr(self.embedder, "revision", "unspecified")
+        configured_revision = getattr(self.embedder, "revision", None) or "unspecified"
         stored_revision = metadata.get("embedding_revision")
         if collection.count() and (
             (stored_model and stored_model != self.embedder.model_name)
