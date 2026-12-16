@@ -207,7 +207,7 @@ class BM25SearchIndex:
             return []
 
         scores_by_doc: dict[int, float] = defaultdict(float)
-        unique_terms = set(terms)
+        unique_terms = sorted(set(terms))  # stable float summation order across processes
         k1 = self.k1
         b = self.b
         avgdl = self._avgdl
@@ -229,12 +229,12 @@ class BM25SearchIndex:
         if not scores_by_doc:
             return []
 
-        top_items = heapq.nlargest(
+        # Ties are broken by chunk_id before the cut-off, so results do not depend on visit order.
+        top_items = heapq.nsmallest(
             n_results,
             scores_by_doc.items(),
-            key=lambda item: item[1],
+            key=lambda item: (-item[1], self._chunks[item[0]].chunk_id),
         )
-        top_items.sort(key=lambda item: (-item[1], self._chunks[item[0]].chunk_id))
         return [
             BM25Result(chunk=self._chunks[index], score=score)
             for index, score in top_items

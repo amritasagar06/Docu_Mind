@@ -189,47 +189,14 @@ def generate_grounded_answer(
 
     parsed = _parse_json_object(raw)
     if parsed is None:
-        cleaned_raw = raw.strip()
-        if not cleaned_raw:
-            return GroundedAnswer(
-                answer="Unable to produce a grounded answer from malformed model output.",
-                abstained=True,
-                abstention_reason="malformed_model_output",
-                model=model,
-                raw_response=raw,
-                warnings=("empty_or_malformed_output",),
-            )
-        valid_cites = tuple(
-            sorted(
-                {
-                    int(match)
-                    for match in _CITATION_PATTERN.findall(cleaned_raw)
-                    if int(match) in allowed_indices
-                }
-            )
-        )
-        invalid_cites = tuple(
-            sorted(
-                {
-                    int(match)
-                    for match in _CITATION_PATTERN.findall(cleaned_raw)
-                    if int(match) not in allowed_indices
-                }
-            )
-        )
-        warnings = ["malformed_json_fallback"]
-        if invalid_cites:
-            warnings.append(f"dropped_invalid_citations:{invalid_cites}")
+        # Fail closed: output we cannot parse is never shown as a grounded answer.
         return GroundedAnswer(
-            answer=cleaned_raw,
-            abstained=False,
-            abstention_reason=None,
-            citations_used=valid_cites,
-            claims=(GroundedClaim(text=cleaned_raw, citations=valid_cites),),
-            prompt_version=PROMPT_VERSION,
+            answer="Unable to produce a grounded answer from malformed model output.",
+            abstained=True,
+            abstention_reason="malformed_model_output",
             model=model,
             raw_response=raw,
-            warnings=tuple(warnings),
+            warnings=("empty_or_malformed_output",),
         )
 
     warnings_list: list[str] = []

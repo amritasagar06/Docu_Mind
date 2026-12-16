@@ -111,10 +111,9 @@ def test_handles_malformed_output_without_crashing() -> None:
         client=stub,
     )
 
-    assert result.abstained is False
+    assert result.abstained is True
+    assert result.abstention_reason == "malformed_model_output"
     assert result.citations_used == ()
-    assert "malformed_json_fallback" in result.warnings
-    assert "dropped_invalid_citations:(7,)" in result.warnings
 
 
 def test_rejects_blank_question() -> None:
