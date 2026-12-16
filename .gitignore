@@ -8,3 +8,6 @@ data/raw/
 data/processed/
 data/indexes/
 data/eval/results/
+
+day1_evidence/
+day1_evidence.zip

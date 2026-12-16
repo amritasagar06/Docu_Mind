@@ -1,0 +1,213 @@
+{
+  "abstention_evaluation": {
+    "calibration_cases": 0,
+    "skipped": true
+  },
+  "benchmark_sha256": "0b6fd1f6512ec4bb899375efa8b8a8de871e129a0477eda093032526c28c51a2",
+  "dataset_id": "nvidia/TechQA-RAG-Eval",
+  "dataset_revision": "0b5bbc84b7f07d6d09d063130e90b716d8d4a32a",
+  "environment": {
+    "chromadb": "1.5.9",
+    "platform": "Windows-11-10.0.26300-SP0",
+    "python": "3.12.5",
+    "rank_bm25": "0.2.2",
+    "sentence_transformers": "5.7.0"
+  },
+  "evaluated_answerable_with_targets": 111,
+  "evaluation_cases_total": 182,
+  "evaluation_split": "evaluation",
+  "evaluation_split_seed": 42,
+  "excluded_answerable_without_targets": 0,
+  "excluded_unanswerable": 71,
+  "indexed_chunk_count": 133450,
+  "indexed_document_count": 28478,
+  "limitations": [
+    "TechQA evaluation questions and expected context documents originate from the same source corpus; this measures recovery of known evidence, not generalization to unseen organizations or documents.",
+    "Unanswerable and answerable-without-target cases are excluded from recall and MRR because no expected document set exists; this report does not measure abstention quality.",
+    "Chunk ranking is mapped to document IDs; retrieving several chunks from one document counts once toward recall.",
+    "Latency is local CPU measurements and depends on hardware, cache state, and background load; hybrid performs both dense and BM25 retrieval.",
+    "This compares retrieval only; it does not measure answer correctness, faithfulness, or citation quality."
+  ],
+  "metrics_definition": {
+    "latency": "Retrieval call wall time per question; excludes model loading via development warm-up, index build, and evaluation I/O.",
+    "mrr_at_10": "Macro mean reciprocal rank of the first chunk whose canonical document ID is expected; zero when none appears in top 10.",
+    "recall_at_k": "Macro mean across eligible questions of distinct expected documents found among the top k returned chunks divided by expected document count."
+  },
+  "normalized_documents_sha256": "0db17d4ba311cf7360f062fee0e665adbcbb75937391fc073c382ab46a4e2ce0",
+  "per_case_results": "data/eval/results/repro_k10/techqa_retrieval_cases.jsonl",
+  "results": {
+    "dense": {
+      "latency_ms_mean": 88.34725675521301,
+      "latency_ms_median": 84.50290001928806,
+      "latency_ms_p95": 115.80640001920983,
+      "mrr_at_10": 0.4923494923494924,
+      "n": 111,
+      "recall_at_10": 0.6576576576576577,
+      "recall_at_5": 0.5765765765765766
+    },
+    "hybrid": {
+      "latency_ms_mean": 584.3887180210561,
+      "latency_ms_median": 544.5376999559812,
+      "latency_ms_p95": 995.719900005497,
+      "mrr_at_10": 0.5715572715572715,
+      "n": 111,
+      "recall_at_10": 0.7477477477477478,
+      "recall_at_5": 0.6846846846846847
+    },
+    "sparse": {
+      "latency_ms_mean": 486.50282702612196,
+      "latency_ms_median": 446.03619998088107,
+      "latency_ms_p95": 881.9473999901675,
+      "mrr_at_10": 0.549074074074074,
+      "n": 111,
+      "recall_at_10": 0.6936936936936937,
+      "recall_at_5": 0.6576576576576577
+    }
+  },
+  "retrieval_configuration": {
+    "chunk_strategy": {
+      "max_chars": 1000,
+      "overlap_chars": 150,
+      "strategy": "fixed"
+    },
+    "dense_k": 10,
+    "device": "cpu",
+    "embedding_model": "sentence-transformers/all-MiniLM-L6-v2",
+    "embedding_revision": "1110a243fdf4706b3f48f1d95db1a4f5529b4d41",
+    "returned_top_k": 10,
+    "rrf_constant": 60,
+    "sparse_k": 10
+  },
+  "statistical_comparison": {
+    "bootstrap_resamples": 2000,
+    "paired_comparisons": {
+      "recall_at_10": {
+        "hybrid_vs_dense": {
+          "diff_ci_high": 0.16216216216216217,
+          "diff_ci_low": 0.02702702702702703,
+          "mean_diff_a_minus_b": 0.09009009009009009,
+          "metric": "recall_at_10",
+          "mode_a": "hybrid",
+          "mode_b": "dense",
+          "ties": 95,
+          "wins_a": 13,
+          "wins_b": 3
+        },
+        "hybrid_vs_sparse": {
+          "diff_ci_high": 0.10810810810810811,
+          "diff_ci_low": 0.009009009009009009,
+          "mean_diff_a_minus_b": 0.05405405405405406,
+          "metric": "recall_at_10",
+          "mode_a": "hybrid",
+          "mode_b": "sparse",
+          "ties": 103,
+          "wins_a": 7,
+          "wins_b": 1
+        }
+      },
+      "recall_at_5": {
+        "hybrid_vs_dense": {
+          "diff_ci_high": 0.18018018018018017,
+          "diff_ci_low": 0.036036036036036036,
+          "mean_diff_a_minus_b": 0.10810810810810811,
+          "metric": "recall_at_5",
+          "mode_a": "hybrid",
+          "mode_b": "dense",
+          "ties": 93,
+          "wins_a": 15,
+          "wins_b": 3
+        },
+        "hybrid_vs_sparse": {
+          "diff_ci_high": 0.09009009009009009,
+          "diff_ci_low": -0.02702702702702703,
+          "mean_diff_a_minus_b": 0.02702702702702703,
+          "metric": "recall_at_5",
+          "mode_a": "hybrid",
+          "mode_b": "sparse",
+          "ties": 100,
+          "wins_a": 7,
+          "wins_b": 4
+        }
+      },
+      "reciprocal_rank_at_10": {
+        "hybrid_vs_dense": {
+          "diff_ci_high": 0.12413717288717285,
+          "diff_ci_low": 0.03538547476047476,
+          "mean_diff_a_minus_b": 0.0792077792077792,
+          "metric": "reciprocal_rank_at_10",
+          "mode_a": "hybrid",
+          "mode_b": "dense",
+          "ties": 73,
+          "wins_a": 28,
+          "wins_b": 10
+        },
+        "hybrid_vs_sparse": {
+          "diff_ci_high": 0.07928946803946797,
+          "diff_ci_low": -0.034419151294151296,
+          "mean_diff_a_minus_b": 0.02248319748319748,
+          "metric": "reciprocal_rank_at_10",
+          "mode_a": "hybrid",
+          "mode_b": "sparse",
+          "ties": 72,
+          "wins_a": 20,
+          "wins_b": 19
+        }
+      }
+    },
+    "per_mode_bootstrap_ci": {
+      "recall_at_10": {
+        "dense": {
+          "ci_high": 0.7477477477477478,
+          "ci_low": 0.5765765765765766,
+          "mean": 0.6576576576576577
+        },
+        "hybrid": {
+          "ci_high": 0.8288288288288288,
+          "ci_low": 0.6666666666666666,
+          "mean": 0.7477477477477478
+        },
+        "sparse": {
+          "ci_high": 0.7837837837837838,
+          "ci_low": 0.6126126126126126,
+          "mean": 0.6936936936936937
+        }
+      },
+      "recall_at_5": {
+        "dense": {
+          "ci_high": 0.6666666666666666,
+          "ci_low": 0.4864864864864865,
+          "mean": 0.5765765765765766
+        },
+        "hybrid": {
+          "ci_high": 0.7747747747747747,
+          "ci_low": 0.6036036036036037,
+          "mean": 0.6846846846846847
+        },
+        "sparse": {
+          "ci_high": 0.7477477477477478,
+          "ci_low": 0.5675675675675675,
+          "mean": 0.6576576576576577
+        }
+      },
+      "reciprocal_rank_at_10": {
+        "dense": {
+          "ci_high": 0.5787413306163307,
+          "ci_low": 0.41029341841841843,
+          "mean": 0.4923494923494924
+        },
+        "hybrid": {
+          "ci_high": 0.6558700664950664,
+          "ci_low": 0.4922013084513084,
+          "mean": 0.5715572715572717
+        },
+        "sparse": {
+          "ci_high": 0.6367905405405404,
+          "ci_low": 0.4646609109109109,
+          "mean": 0.549074074074074
+        }
+      }
+    },
+    "seed": 42
+  },
+  "warmup_development_questions_per_mode": 3
+}
