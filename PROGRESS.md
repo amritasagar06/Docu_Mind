@@ -1,6 +1,4 @@
-## 2026-12-16
-Day 1: PASS after `verify_baseline.py` and tag `baseline-audit`.
-Day 2: code and splits done; needs test run on the laptop.
-Day 3: PARTIAL. Fixture parity done; full-corpus comparison not run.
-Day 4: PARTIAL. Runner done; 24-case real-model run not done.
-Day 5: PARTIAL. Sheets and rubric ready; no human labels yet.
+﻿## 2026-12-17
+Day 1: PASS. Day 2: PASS. Day 4: PASS (24 real cases; 11 of 12 unanswerable were answered).
+Day 3: PASS, with a deviation: speed timing used 30 queries, one pass.
+Day 5: PARTIAL. Labels, challenge cases, review and re-label remain.
