@@ -15,3 +15,7 @@ day1_evidence.zip
 reports/gold_labels/
 reports/smoke_qwen3b/
 reports/*/review.csv
+
+reports/gold_labels/
+reports/smoke_qwen3b/
+reports/*/review.csv
