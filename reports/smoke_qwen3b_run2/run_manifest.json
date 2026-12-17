@@ -1,0 +1,25 @@
+{
+  "git_commit": "f191c8551dbe1030d55d0d3fd6790632f85f4afc",
+  "git_dirty": true,
+  "llm": "ollama",
+  "model": "qwen2.5:3b",
+  "model_digest": "357c53fb659c5076de1d65ccb0b397446227b71a42be9d1603d46168015c9e4b",
+  "prompt_version": "day8-grounded-v1",
+  "system_prompt_sha256": "2e7e49750a4ca8f84d5f597b48757c810097565039ef7bca23c99785db9ca5c0",
+  "temperature": 0.0,
+  "settings": {
+    "top_k": 5,
+    "dense_k": 10,
+    "sparse_k": 10,
+    "rrf": 60,
+    "timeout": 300.0,
+    "ids_file": "smoke_ids.json"
+  },
+  "settings_sha256": "31c2c385cc35906ad623083771bfbfef4a7f89e702b8e4812dbc11481b205e27",
+  "dataset_revision": "0b5bbc84b7f07d6d09d063130e90b716d8d4a32a",
+  "platform": "Windows-11-10.0.26300-SP0",
+  "processor": "AMD64 Family 23 Model 104 Stepping 1, AuthenticAMD",
+  "python": "3.12.5",
+  "started_utc": "2026-12-17T01:07:40.854486+00:00",
+  "ended_utc": "2026-12-17T01:29:24.536108+00:00"
+}
