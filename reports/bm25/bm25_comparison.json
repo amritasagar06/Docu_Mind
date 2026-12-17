@@ -1,0 +1,58 @@
+{
+  "queries": 182,
+  "answerable_scored": 111,
+  "hits_at_10": {
+    "current": 77,
+    "old_rank_bm25": 75,
+    "old_idf_unique_terms": 74
+  },
+  "parity": {
+    "mean_overlap_at_10": 1.0,
+    "identical_top10": 182,
+    "max_score_delta": 1.1368683772161603e-13
+  },
+  "scaling": [
+    {
+      "chunks": 10000,
+      "scorer": "exhaustive",
+      "n": 30,
+      "median_ms": 141.35340001666918,
+      "p95_ms": 231.92450002534315
+    },
+    {
+      "chunks": 10000,
+      "scorer": "inverted",
+      "n": 30,
+      "median_ms": 61.909400013973936,
+      "p95_ms": 123.36560001131147
+    },
+    {
+      "chunks": 50000,
+      "scorer": "exhaustive",
+      "n": 30,
+      "median_ms": 745.7040500303265,
+      "p95_ms": 1224.1765999933705
+    },
+    {
+      "chunks": 50000,
+      "scorer": "inverted",
+      "n": 30,
+      "median_ms": 319.7144000150729,
+      "p95_ms": 568.3863000012934
+    },
+    {
+      "chunks": 133450,
+      "scorer": "exhaustive",
+      "n": 30,
+      "median_ms": 2026.6686000395566,
+      "p95_ms": 3380.265399988275
+    },
+    {
+      "chunks": 133450,
+      "scorer": "inverted",
+      "n": 30,
+      "median_ms": 847.7095499983989,
+      "p95_ms": 1574.073199997656
+    }
+  ]
+}
