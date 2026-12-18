@@ -77,6 +77,8 @@ def main() -> int:
                               settings={"top_k": 5, "dense_k": 10, "sparse_k": 10, "rrf": 60,
                                         "timeout": args.timeout, "ids_file": args.ids.name})
     records = []
+    manifest["status"] = "running"
+    (out / "run_manifest.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
     with (out / "cases.jsonl").open("w", encoding="utf-8", newline="\n") as handle:
         for number, qid in enumerate(ids, start=1):
             record = run_row(rows[qid], found[qid], client=client, model=args.model, llm=args.llm)
@@ -86,6 +88,7 @@ def main() -> int:
             print(f"{number}/{len(ids)} {qid} {record['seconds']}s "
                   f"{record['error'] or ('abstained' if record['abstained'] else 'answered')}", flush=True)
     manifest["ended_utc"] = datetime.now(timezone.utc).isoformat()
+    manifest["status"] = "complete"
     ok = [r for r in records if not r["error"]]
     answerable = {q: rows[q]["is_answerable"] for q in ids}
     tally = {
