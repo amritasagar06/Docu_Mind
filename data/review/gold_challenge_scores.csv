@@ -1,0 +1,11 @@
+case_id,correctness_0_2,support_0_2,citation_quality_0_2,decision_ok,error_tags
+CH01,0,2,2,no,partial_evidence
+CH02,0,2,2,no,partial_evidence
+CH03,0,1,1,no,hallucination;partial_evidence
+CH04,0,1,1,no,hallucination;partial_evidence
+CH05,0,0,0,no,hallucination;citation_mismatch
+CH06,1,2,2,yes,
+CH07,1,2,2,yes,
+CH08,0,0,0,no,hallucination;partial_evidence
+CH09,0,1,1,no,partial_evidence
+CH10,1,2,2,yes,

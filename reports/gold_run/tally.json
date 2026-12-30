@@ -1,0 +1,10 @@
+{
+  "cases": 60,
+  "errors": 0,
+  "malformed_output": 0,
+  "missing_citations": 0,
+  "answered_unanswerable": 30,
+  "unanswerable_completed": 30,
+  "abstained_answerable": 0,
+  "answerable_completed": 30
+}

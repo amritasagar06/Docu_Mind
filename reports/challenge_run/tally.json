@@ -1,0 +1,14 @@
+{
+  "cases": 10,
+  "errors": 0,
+  "partial": {
+    "completed": 5,
+    "answered_but_should_not": 5,
+    "abstained_but_should_not": 0
+  },
+  "ambiguous": {
+    "completed": 5,
+    "answered_but_should_not": 2,
+    "abstained_but_should_not": 0
+  }
+}

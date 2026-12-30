@@ -1,0 +1,13 @@
+question_id,first_label,second_label,second_key_facts
+TRAIN_Q241,no,no,
+DEV_Q073,no,yes,"Ghost queues are reusable queue-file/cache objects associated with model queues and dynamic queues; they can consume filesystem space. A large number can result from MQ V8 queue statistics (STATQ) being enabled for dynamic queues; disabling STATQ on the associated model queues is the stated local fix. For obsolete ghost queues after a failure, IBM recommends contacting MQ Support first; deleting and redefining the relevant model queues removes their associated ghost-queue pool."
+DEV_Q023,no,yes,"Decision Warehouse trace-persistence failures may be silent because warnings are not necessarily logged. Retrieve warnings through IlrSessionResponse.getWarnings() and explicitly log them; enable the documented Decision Warehouse trace/debug information. Check the Rule Execution Server console by date/time, review the target server logs, and verify Decision Warehouse setup. If traces are present but cannot be retrieved, check server memory and consider reducing trace size or applying monitoring filters."
+TRAIN_Q349,no,no,
+DEV_Q162,yes,yes,IBM WebSphere Application Server is shipped with Netcool Configuration Manager 6.4.1 and is a required product for version 6.4.2. The evidence identifies CVE-2018-1621 and directs users to the IBM security bulletin for vulnerability details and fixes; it also references a separate CVE-2012-5783 bulletin.
+DEV_Q138,no,no,
+DEV_Q120,yes,yes,"For Atlas 6.0.3.3 BIRT Reports running in Standalone mode, the server error is caused by the new report.standalone.userid configuration. Navigate to the Atlas Properties folder, edit AtlasReportConfig.properties, uncomment report.standalone.userid=1, save the file, and restart both the Atlas and Atlas Reports application-server instances."
+DEV_Q076,no,no,
+TRAIN_Q481,no,no,
+DEV_Q069,no,yes,"The MQ 7.5 client includes AMS functionality and may look up SYSTEM.PROTECTION.POLICY.QUEUE on a queue manager that is not AMS-enabled, resulting in MQRC 2085 (unknown object name). For a JMS application, set com.ibm.mq.cfg.AMQ_DISABLE_CLIENT_AMS=true (for example, with the Java -D option) to prevent the client from attempting the lookup."
+TRAIN_Q287,no,no,
+TRAIN_Q397,yes,yes,The addition of a leap second has no impact on WebGUI functionality; preventive maintenance is not necessary.

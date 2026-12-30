@@ -1,0 +1,61 @@
+question_id,should_answer,key_facts,correctness_0_2,support_0_2,citation_quality_0_2,decision_ok,error_tags
+DEV_Q003,no,,0,1,1,no,partial_evidence;hallucination
+DEV_Q023,no,,0,2,2,no,partial_evidence
+DEV_Q025,no,,0,0,1,no,partial_evidence;hallucination
+DEV_Q028,yes,CVE-2015-4911 is covered in IBM Security Bulletin for WebSphere Application Server shipped with WSRR (swg21969620); relates to an unspecified JAXP vulnerability affecting WSRR V8.5/V8.0 and WAS ND V8.5.5/V8.0.,2,2,2,yes,
+DEV_Q029,no,,0,1,1,no,partial_evidence;hallucination
+DEV_Q042,no,,0,1,1,no,partial_evidence;citation_mismatch
+DEV_Q069,no,,0,2,2,no,partial_evidence
+DEV_Q073,no,,0,2,1,no,partial_evidence
+DEV_Q076,no,,0,2,2,no,partial_evidence
+DEV_Q088,no,,0,1,1,no,partial_evidence
+DEV_Q094,no,,0,1,1,no,partial_evidence;citation_mismatch
+DEV_Q105,yes,"IIB H.E. V9.0 and WMB H.E. V8.0 ship with RHEL Server 6.2 vulnerable to CVE-2018-1000001, CVE-2017-16997, CVE-2017-1000408, CVE-2017-1000409, and CVE-2017-17426; IBM recommends contacting Red Hat to obtain and install applicable fixes.",1,1,1,yes,partial_evidence;citation_mismatch
+DEV_Q107,no,,0,1,1,no,partial_evidence
+DEV_Q109,yes,CVE-2016-8918 affects IBM Integration Bus V10.0.0.4 and later (non-default LDAP web user authentication configurations can allow remote authentication without valid credentials; CVSS Base Score 5.9).,0,0,0,yes,citation_mismatch
+DEV_Q120,yes,"In Atlas 6.0.3.3 standalone BIRT mode, caused by report.standalone.userid; edit AtlasReportConfig.properties to uncomment report.standalone.userid=1 and restart Atlas and Atlas Reports servers.",1,2,2,yes,
+DEV_Q138,no,,0,1,1,no,partial_evidence;citation_mismatch
+DEV_Q143,no,,0,1,1,no,partial_evidence
+DEV_Q162,yes,"Yes; IBM WebSphere Application Server shipped with or required by Tivoli Netcool Configuration Manager (6.4.1/6.4.2) has multiple published security bulletins, including CVE-2018-1621, CVE-2012-5783, CVE-2017-1681, CVE-2015-0899, and CVE-2017-1731.",1,2,2,yes,
+DEV_Q170,yes,PI53566 describes an ODR memory leak (HttpRouteAction accumulation) under load/config changes (workaround: restart ODR); also note V8.5.5.2/V8.5.5.3 ODR Memory Overload Protection System.gc() issue (PI08088).,2,2,2,yes,
+DEV_Q185,no,,0,2,1,no,partial_evidence
+DEV_Q221,no,,0,1,1,no,partial_evidence
+DEV_Q231,no,,0,0,0,no,partial_evidence;hallucination;citation_mismatch
+DEV_Q232,no,,0,0,0,no,partial_evidence;hallucination
+DEV_Q233,no,,0,1,1,no,partial_evidence
+DEV_Q238,no,,0,1,1,no,partial_evidence
+DEV_Q245,no,,0,1,1,no,partial_evidence
+DEV_Q258,no,,0,1,1,no,partial_evidence
+DEV_Q259,no,,0,1,1,no,partial_evidence;citation_mismatch
+DEV_Q266,no,,0,1,1,no,partial_evidence
+DEV_Q279,no,,0,2,1,no,partial_evidence
+DEV_Q289,no,,0,1,1,no,partial_evidence
+TRAIN_Q001,yes,"Exit() action inside a User Defined Function in Impact Policy Language works as documented (same behavior in Impact 5.x, 6.x, and 6.1 per IV51846).",2,2,2,yes,
+TRAIN_Q002,no,,0,2,2,no,partial_evidence
+TRAIN_Q023,yes,IIB H.E. V9.0 and WMB H.E. V8.0 ship with RHEL Server 6.2 affected by the listed CVEs; IBM recommends contacting Red Hat to obtain and install applicable fixes.,2,2,2,yes,
+TRAIN_Q128,no,,0,2,2,no,partial_evidence
+TRAIN_Q130,no,,0,2,1,no,partial_evidence
+TRAIN_Q148,yes,IIB H.E. V9.0 and WMB H.E. V8.0 ship with RHEL Server 6.2 affected by the CVEs; contact Red Hat to obtain and install applicable fixes.,2,2,2,yes,
+TRAIN_Q196,yes,CVE-2017-3735 is an OpenSSL X.509 IPAddressFamily parsing out-of-bounds read vulnerability addressed in IBM WebSphere MQ 5.3 and IBM MQ 8 for HPE NonStop (CVSS Base Score 4.3).,2,2,2,yes,
+TRAIN_Q212,yes,Information is in the IBM security bulletin at http://www.ibm.com/support/docview.wss?uid=swg21999724; IBM WebSphere MQ Advanced Message Security uses OpenSSL only on the IBM i platform and is affected by CVE-2016-2177 and CVE-2016-2178.,0,0,0,yes,malformed_output;citation_mismatch
+TRAIN_Q220,yes,"DVS retrieves execution traces from Decision Warehouse; check RES console DW tab by date/time, verify DW is set up and functional, check target server logs, and ensure sufficient server memory.",2,2,2,yes,
+TRAIN_Q241,no,,0,2,1,no,partial_evidence
+TRAIN_Q255,yes,"Known limitation when Data Studio 3.1.1 and 4.1.2 are both installed. Workaround: (1) Use IBM Installation Manager (IM) to uninstall as many packages as possible; (2) Manually delete remaining packages (e.g., C:\Program Files\IBM\{IBMIMShared | SDPShared}); (3) Delete IM install directory (C:\Program Files\IBM\Installation Manager\), AppData directory (C:\ProgramData\IBM\Installation Manager), and registry key HKEY_LOCAL_MACHINE\SOFTWARE\IBM\Installation Manager; (4) Reinstall IM, then reinstall Data Studio 4.1.2 and other products.",1,1,1,yes,hallucination;citation_mismatch
+TRAIN_Q278,no,,0,2,2,no,partial_evidence
+TRAIN_Q287,no,,0,0,0,no,partial_evidence;hallucination;citation_mismatch
+TRAIN_Q318,no,,0,2,2,no,partial_evidence
+TRAIN_Q327,yes,"CVE-2017-7674 affects IBM Integration Bus via Apache Tomcat CORS Filter missing HTTP Vary header, enabling cache poisoning (CVSS Base Score 7.3).",1,2,2,yes,
+TRAIN_Q330,yes,"In Content Navigator v2.0.2, edit filenetViewer_properties.jsp (..navigator.war/applets/filenetViewer_properties.jsp) and set the scale parameter to ""ftow"" (fit by width) or ""ftoh"" (fit by height). Alternatively, edit it under ECMClient\configure\explodedformat\navigator\applets, rebuild and redeploy the EAR file, and restart the application server.",0,1,1,yes,malformed_output
+TRAIN_Q349,no,,0,1,1,no,partial_evidence;citation_mismatch
+TRAIN_Q368,no,,0,0,0,no,partial_evidence;hallucination
+TRAIN_Q379,no,,0,2,1,no,partial_evidence
+TRAIN_Q385,no,,0,2,2,no,partial_evidence
+TRAIN_Q397,yes,"No; the addition of a Leap Second has no impact on WebGUI functionality, and preventive maintenance is not necessary.",2,2,1,yes,citation_mismatch
+TRAIN_Q399,yes,Message Broker can use business rules via the WebSphere Decision Service Node (IAM9).,0,0,0,yes,hallucination;citation_mismatch
+TRAIN_Q419,no,,0,0,0,no,partial_evidence;hallucination
+TRAIN_Q420,no,,0,2,2,no,partial_evidence
+TRAIN_Q479,no,,0,1,1,no,partial_evidence
+TRAIN_Q481,no,,0,2,2,no,partial_evidence
+TRAIN_Q534,no,,0,1,1,no,malformed_output;partial_evidence
+TRAIN_Q540,no,,0,1,1,no,partial_evidence
+TRAIN_Q551,no,,0,1,1,no,partial_evidence
